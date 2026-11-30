@@ -1,4 +1,4 @@
-# Production sur le VPS : l'application + Caddy (HTTPS automatique)
+# Production sur le VPS : l'application. Le HTTPS est géré par le projet séparé ~/proxy (Caddy commun).
 # Lancement : docker compose up -d --build
 
 services:
@@ -7,24 +7,12 @@ services:
     restart: unless-stopped
     env_file: .env          # ANTHROPIC_API_KEY, limites… (jamais copié dans l'image)
     expose:
-      - "3001"              # accessible seulement par Caddy, pas depuis Internet
+      - "3001"              # accessible seulement par le proxy, pas depuis Internet
+    networks:
+      default:
+      proxy:
+        aliases: [vue-doc-rag]   # nom utilisé par le proxy (sites/benethomas.caddy)
 
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    depends_on:
-      - app
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"       # HTTP/3
-    environment:
-      DOMAIN: ${DOMAIN}     # lu dans le fichier .env
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data    # certificats HTTPS (conservés entre les redémarrages)
-      - caddy_config:/config
-
-volumes:
-  caddy_data:
-  caddy_config:
+networks:
+  proxy:
+    external: true

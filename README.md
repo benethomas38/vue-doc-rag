@@ -71,8 +71,8 @@ Autres commandes : `npm test`, `npm run typecheck`, `npm run build`,
 
 ## Déploiement
 
-Le site tourne sur un VPS avec Docker Compose : l'application et Caddy, qui gère le
-HTTPS automatiquement. Guide pas à pas : [DEPLOY.md](DEPLOY.md).
+Le site tourne sur un VPS avec Docker Compose. Le HTTPS est géré par un Caddy commun à
+tous les sites du VPS, dans un projet séparé (`~/proxy`). Guide pas à pas : [DEPLOY.md](DEPLOY.md).
 
 Le `Dockerfile` construit une image unique : site buildé, serveur, index de la doc et
 modèle d'embeddings. Variables d'environnement (fichier `.env`) :
@@ -86,7 +86,6 @@ modèle d'embeddings. Variables d'environnement (fichier `.env`) :
 | `GAME_PER_HOUR` | répliques aux PNJ par visiteur et par heure | `40` |
 | `GAME_DAILY_LIMIT` | répliques aux PNJ par jour, tous visiteurs | `600` |
 | `GAME_MODEL` | modèle des PNJ (optionnel) | `CLAUDE_MODEL` |
-| `DOMAIN` | nom de domaine (production, pour Caddy) | (aucun) |
 
 La CI GitHub Actions vérifie les types, lance les tests et builde le site à chaque push.
 

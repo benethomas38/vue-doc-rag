@@ -1,8 +1,13 @@
 # Mise en ligne sur un VPS OVH
 
-Architecture : un VPS Ubuntu avec Docker, qui fait tourner deux conteneurs :
-- **app** : le site Vue + le serveur Node + le RAG ;
-- **caddy** : reçoit les visiteurs et gère le HTTPS automatiquement.
+Architecture : un VPS Ubuntu avec Docker.
+- **app** (ce projet) : le site Vue + le serveur Node + le RAG. Il n'ouvre aucun port sur
+  Internet : il rejoint le réseau Docker `proxy` sous le nom `vue-doc-rag`.
+- **proxy** (projet séparé, `~/proxy`) : un Caddy commun à tous les sites du VPS, qui reçoit
+  les visiteurs et gère le HTTPS. Ce site y est déclaré dans `sites/benethomas.caddy`.
+
+Ainsi, ce projet et les autres sites du VPS (AGP Motivation…) se déploient sans jamais
+se toucher.
 
 Dans les commandes ci-dessous, remplace `IP_DU_VPS` par l'adresse IP de ton VPS
 et `thomasbene.fr` par ton nom de domaine.
@@ -83,12 +88,12 @@ Dans `.env`, renseigne au minimum :
 
 ```
 ANTHROPIC_API_KEY=sk-ant-...
-DOMAIN=thomasbene.fr
 ```
 
 (`Ctrl+O` puis Entrée pour enregistrer, `Ctrl+X` pour quitter nano.)
 
-Puis lance tout :
+Le proxy doit tourner (voir `~/proxy/README.md` : `docker network create proxy`, puis
+`cd ~/proxy && docker compose up -d`). Puis lance le site :
 
 ```bash
 docker compose up -d --build
@@ -101,7 +106,7 @@ Suivre ce qui se passe :
 docker compose logs -f
 ```
 
-Quand tu vois `Serveur prêt` et que Caddy a obtenu son certificat, ouvre
+Quand tu vois `Serveur prêt`, ouvre
 **https://thomasbene.fr**. (`Ctrl+C` pour quitter les logs, le site continue de tourner.)
 
 ## 6. Mettre à jour le site après un push
@@ -133,7 +138,7 @@ docker compose build --no-cache && docker compose up -d
 
 | Problème | Piste |
 | --- | --- |
-| Le site ne répond pas | `docker compose ps` : les deux conteneurs doivent être `running` |
-| Erreur de certificat | Le DNS ne pointe pas encore vers le VPS (étape 2), ou les ports 80/443 sont fermés |
+| Le site ne répond pas | `docker compose ps` : `app` doit être `running` ; et `cd ~/proxy && docker compose ps` pour le proxy |
+| Erreur de certificat | Le DNS ne pointe pas encore vers le VPS (étape 2), ou les ports 80/443 sont fermés : `cd ~/proxy && docker compose logs` |
 | La démo répond « Erreur » | `docker compose logs app` : clé API absente ou invalide dans `.env` |
 | Le build s'arrête sans raison | Mémoire insuffisante pendant le build : `free -h` |
