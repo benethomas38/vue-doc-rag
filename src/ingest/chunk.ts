@@ -7,11 +7,40 @@ export interface Chunk {
 
 const MAX_CHARS = 1500;
 
-/** Retire le frontmatter YAML et les blocs <script setup> propres à VitePress. */
+/**
+ * Retire le frontmatter YAML et les blocs <script setup> propres à VitePress.
+ * Seuls les blocs <script> de la page elle-même sont retirés (ligne qui commence par <script,
+ * hors des blocs de code). Avant, une regex globale coupait du titre "Using `<script setup>`"
+ * jusqu'au </script> d'un exemple de code, et les exemples SFC disparaissaient de l'index.
+ */
 export function cleanMarkdown(md: string): string {
-  return md
-    .replace(/^---\n[\s\S]*?\n---\n/, "")
-    .replace(/<script setup>[\s\S]*?<\/script>/g, "")
+  const lines = md.replace(/^---\n[\s\S]*?\n---\n/, "").split("\n");
+  const out: string[] = [];
+  let inCode = false;
+  let inScript = false;
+  for (const line of lines) {
+    if (inScript) {
+      if (/^<\/script>\s*$/.test(line)) inScript = false;
+      continue;
+    }
+    if (line.startsWith("```")) inCode = !inCode;
+    if (!inCode && /^<script(\s[^>]*)?>\s*$/.test(line)) {
+      inScript = true;
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
+/** Nettoie un titre : ancre VitePress {#id}, <br>, badges <sup class="vt-badge" …/>. */
+export function cleanHeading(title: string): string {
+  return title
+    .replace(/\s*\{#.*\}$/, "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<sup\b[^>]*\/>/gi, "")
+    .replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/gi, "")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
@@ -34,7 +63,7 @@ export function chunkMarkdown(md: string, source: string): Chunk[] {
       if (current.body.join("").trim()) sections.push(current);
       const level = m[1].length;
       trail.length = level - 1;
-      trail[level - 1] = m[2].replace(/\s*\{#.*\}$/, "").trim();
+      trail[level - 1] = cleanHeading(m[2]);
       current = { heading: trail.filter(Boolean).join(" > "), body: [] };
     } else {
       current.body.push(line);

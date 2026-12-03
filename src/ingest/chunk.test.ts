@@ -1,10 +1,30 @@
 import { describe, it, expect } from "vitest";
-import { chunkMarkdown, cleanMarkdown } from "./chunk.ts";
+import { chunkMarkdown, cleanHeading, cleanMarkdown } from "./chunk.ts";
 
 describe("cleanMarkdown", () => {
   it("retire le frontmatter et le script setup", () => {
     const md = "---\ntitle: x\n---\n<script setup>\nimport A from 'a'\n</script>\n# Titre";
     expect(cleanMarkdown(md)).toBe("# Titre");
+  });
+
+  it("garde le texte après un titre qui contient `<script setup>`", () => {
+    const md = "## Using `<script setup>`\nTexte important\n```vue\n<script setup>\nconst a = 1\n</script>\n```\nSuite";
+    const out = cleanMarkdown(md);
+    expect(out).toContain("Texte important");
+    expect(out).toContain("const a = 1"); // l'exemple de code reste
+    expect(out).toContain("Suite");
+  });
+
+  it("garde les exemples <script setup> dans les blocs de code", () => {
+    const md = "Intro\n```vue\n<script setup>\nimport { ref } from 'vue'\n</script>\n```";
+    expect(cleanMarkdown(md)).toContain("import { ref } from 'vue'");
+  });
+});
+
+describe("cleanHeading", () => {
+  it("retire <br>, badges et ancres", () => {
+    expect(cleanHeading("Composition API: <br>Dependency Injection")).toBe("Composition API: Dependency Injection");
+    expect(cleanHeading('app.onUnmount() <sup class="vt-badge" data-text="3.5+" /> {#app-onunmount}')).toBe("app.onUnmount()");
   });
 });
 

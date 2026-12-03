@@ -10,6 +10,7 @@ export interface Message {
   allSources: Source[]; // passages envoyés à Claude (pour rendre les [n] cliquables)
   sources: Source[];    // sources réellement citées (affichées sous la réponse)
   error?: string;
+  notice?: string; // avertissement non bloquant (réponse arrêtée trop tôt)
 }
 
 let nextId = 1;
@@ -49,11 +50,16 @@ export function useChat() {
         buffer = parsed.rest;
 
         for (const { event, data } of parsed.events) {
-          const d = data as { text?: string; sources?: Source[]; message?: string };
+          const d = data as { text?: string; sources?: Source[]; message?: string; incomplete?: string };
           if (event === "sources") msg.allSources = d.sources ?? [];
           else if (event === "delta") msg.text += d.text ?? "";
           else if (event === "done") {
             msg.sources = d.sources ?? [];
+            if (d.incomplete) {
+              msg.notice = d.incomplete === "max_tokens"
+                ? "Réponse trop longue, elle a été coupée. Pose une question plus précise pour la suite."
+                : "La réponse s'est arrêtée avant la fin. Réessaie dans un instant.";
+            }
             finished = true;
           } else if (event === "error") throw new Error(d.message);
         }

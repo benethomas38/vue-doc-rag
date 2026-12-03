@@ -26,6 +26,9 @@ const isStreaming = computed(() => props.message.status === "streaming");
     <p v-if="message.status === 'error'" class="error" role="alert">
       {{ message.error }}
     </p>
+    <p v-else-if="message.notice" class="notice" role="status">
+      {{ message.notice }}
+    </p>
 
     <footer v-if="message.sources.length" class="sources">
       <h3>Sources dans la doc Vue</h3>
@@ -91,6 +94,14 @@ const isStreaming = computed(() => props.message.status === "streaming");
   border-radius: 8px;
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+.notice {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9em;
 }
 
 .sources {

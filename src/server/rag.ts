@@ -7,7 +7,8 @@ import { Bm25 } from "../lib/bm25.ts";
 import { reciprocalRankFusion } from "../lib/fusion.ts";
 import { buildPrompt, citedSources, SYSTEM_PROMPT, type Source } from "./prompt.ts";
 
-const TOP_K = 6;         // passages envoyés à Claude
+const TOP_K = 6;         // sections distinctes envoyées à Claude
+const MAX_CHUNKS = 8;    // passages au plus (plusieurs passages d'une même section sont regroupés)
 const CANDIDATES = 20;   // candidats retenus par chaque méthode avant fusion
 // Haiku : rapide et peu cher, idéal pour développer. Passe à Sonnet si tu veux de meilleures réponses.
 const MODEL = process.env.CLAUDE_MODEL ?? "claude-haiku-5-5";
@@ -31,9 +32,17 @@ export async function retrieve(question: string, k = TOP_K): Promise<IndexedChun
   const vectorIds = topK(await embedQuery(question), index, CANDIDATES).map((r) => r.item.id);
   const keywordIds = bm25.search(question, CANDIDATES).map((r) => index[r.index].id);
 
-  return reciprocalRankFusion([vectorIds, keywordIds])
-    .slice(0, k)
-    .map((id) => byId.get(id)!);
+  // On garde les meilleurs passages jusqu'à avoir k sections différentes :
+  // deux morceaux d'une même section comptent pour une seule source.
+  const picked: IndexedChunk[] = [];
+  const sections = new Set<string>();
+  for (const id of reciprocalRankFusion([vectorIds, keywordIds])) {
+    const chunk = byId.get(id)!;
+    sections.add(`${chunk.source}#${chunk.heading}`);
+    picked.push(chunk);
+    if (picked.length >= MAX_CHUNKS || sections.size >= k) break;
+  }
+  return picked;
 }
 
 export interface Answer {
@@ -49,7 +58,7 @@ export async function ask(question: string): Promise<Answer> {
   const { content, sources } = buildPrompt(question, passages);
   const msg = await client.messages.create({
     model: MODEL,
-    max_tokens: 1024,
+    max_tokens: 1500,
     system: SYSTEM_PROMPT,
     messages: [{ role: "user", content }],
   });
@@ -66,7 +75,7 @@ export async function ask(question: string): Promise<Answer> {
 export type StreamEvent =
   | { type: "sources"; data: { sources: Source[] } }  // tous les passages envoyés à Claude
   | { type: "delta"; data: { text: string } }         // un morceau de réponse
-  | { type: "done"; data: { sources: Source[] } };    // les sources réellement citées
+  | { type: "done"; data: { sources: Source[]; incomplete?: string } }; // sources citées ; incomplete = raison si la réponse s'est arrêtée trop tôt
 
 /** Même chose que ask(), mais la réponse arrive morceau par morceau. */
 export async function* askStream(question: string, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
@@ -77,7 +86,7 @@ export async function* askStream(question: string, signal?: AbortSignal): AsyncG
   const stream = client.messages.stream(
     {
       model: MODEL,
-      max_tokens: 1024,
+      max_tokens: 1500,
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content }],
     },
@@ -92,5 +101,26 @@ export async function* askStream(question: string, signal?: AbortSignal): AsyncG
     }
   }
 
-  yield { type: "done", data: { sources: citedSources(answer, sources) } };
+  // Pourquoi Claude s'est arrêté : "end_turn" = réponse finie. Tout le reste (max_tokens,
+  // refusal, flux fermé sans raison…) donne une réponse coupée : on le logue et on le signale.
+  let stopReason: string | null = null;
+  try {
+    const final = await stream.finalMessage();
+    stopReason = final.stop_reason;
+    console.log(
+      `[ask] stop=${stopReason} in=${final.usage.input_tokens} out=${final.usage.output_tokens} chars=${answer.length}`,
+    );
+  } catch (err) {
+    console.error("[ask] message final indisponible", err);
+  }
+  const complete = stopReason === "end_turn" || stopReason === "stop_sequence";
+  if (!complete) console.warn(`[ask] réponse incomplète (stop=${stopReason ?? "inconnu"}) pour : ${question.slice(0, 80)}`);
+
+  yield {
+    type: "done",
+    data: {
+      sources: citedSources(answer, sources),
+      ...(complete ? {} : { incomplete: stopReason ?? "inconnu" }),
+    },
+  };
 }

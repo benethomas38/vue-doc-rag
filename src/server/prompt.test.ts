@@ -45,4 +45,15 @@ describe("buildPrompt", () => {
     expect(content).toContain('<extrait n="2"');
     expect(content.trim().endsWith("Question : Question ?")).toBe(true);
   });
+
+  it("regroupe les passages d'une même section en une seule source", () => {
+    const dup: Chunk[] = [
+      { id: "a#0", source: "guide/a.md", heading: "A", text: "Partie 1" },
+      { id: "b#0", source: "api/b.md", heading: "B", text: "Texte B" },
+      { id: "a#1", source: "guide/a.md", heading: "A", text: "Partie 2" },
+    ];
+    const { sources, content } = buildPrompt("Q ?", dup);
+    expect(sources.map((s) => s.title)).toEqual(["A", "B"]);
+    expect(content).toContain('<extrait n="1" titre="A">\nPartie 1\n\nPartie 2\n</extrait>');
+  });
 });
