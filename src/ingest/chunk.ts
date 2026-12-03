@@ -40,6 +40,8 @@ export function cleanHeading(title: string): string {
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<sup\b[^>]*\/>/gi, "")
     .replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/gi, "")
+    .replace(/\\(.)/g, "$1")      // échappements Markdown : \* → *
+    .replace(/\s*\*+\s*$/, "")       // renvoi de note en fin de titre : "watchEffect() **"
     .replace(/\s+/g, " ")
     .trim();
 }

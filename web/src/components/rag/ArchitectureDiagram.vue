@@ -42,7 +42,7 @@
             <ul>
               <li>Sert le site (fichiers buildés)</li>
               <li>Limites : 10 questions par heure et par visiteur, 200 par jour</li>
-              <li>Index de la doc en mémoire : 891 passages et leurs vecteurs</li>
+              <li>Index de la doc en mémoire : 1 011 passages et leurs vecteurs</li>
               <li>Modèle d'embeddings local, recherche BM25</li>
             </ul>
           </div>
@@ -50,7 +50,7 @@
       </div>
 
       <div class="link" aria-hidden="true">
-        <span class="link__label">question + 6 passages</span>
+        <span class="link__label">question + 6 sections</span>
         <svg viewBox="0 0 60 24" class="link__arrow"><path d="M2 8h52m-6-6 6 6-6 6M58 16H6m6-6-6 6 6 6" /></svg>
         <span class="link__label">réponse en streaming</span>
       </div>
@@ -66,7 +66,7 @@
       <p class="build__title">Au déploiement, une seule fois</p>
       <ol class="build__steps">
         <li><strong>GitHub, vuejs/docs</strong> : la doc officielle est clonée</li>
-        <li><strong>Build Docker</strong> : découpage en 891 passages, calcul des vecteurs</li>
+        <li><strong>Build Docker</strong> : découpage en 1 011 passages, calcul des vecteurs</li>
         <li><strong>index.json</strong> : rangé dans l'image, chargé en mémoire au démarrage</li>
       </ol>
     </div>

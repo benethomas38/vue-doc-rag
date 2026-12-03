@@ -24,6 +24,7 @@ describe("cleanMarkdown", () => {
 describe("cleanHeading", () => {
   it("retire <br>, badges et ancres", () => {
     expect(cleanHeading("Composition API: <br>Dependency Injection")).toBe("Composition API: Dependency Injection");
+    expect(cleanHeading("`watchEffect()` \\*\\*")).toBe("`watchEffect()`");
     expect(cleanHeading('app.onUnmount() <sup class="vt-badge" data-text="3.5+" /> {#app-onunmount}')).toBe("app.onUnmount()");
   });
 });

@@ -6,12 +6,16 @@ import { topK } from "../lib/vector.ts";
 import { Bm25 } from "../lib/bm25.ts";
 import { reciprocalRankFusion } from "../lib/fusion.ts";
 import { buildPrompt, citedSources, SYSTEM_PROMPT, type Source } from "./prompt.ts";
+import { REWRITE_SYSTEM, rewriteQuery } from "./rewrite.ts";
 
 const TOP_K = 6;         // sections distinctes envoyées à Claude
 const MAX_CHUNKS = 8;    // passages au plus (plusieurs passages d'une même section sont regroupés)
 const CANDIDATES = 20;   // candidats retenus par chaque méthode avant fusion
 // Haiku : rapide et peu cher, idéal pour développer. Passe à Sonnet si tu veux de meilleures réponses.
 const MODEL = process.env.CLAUDE_MODEL ?? "claude-haiku-5-5";
+// Modèle de la reformulation : un appel très court, Haiku suffit. QUERY_REWRITE=off pour la couper.
+const REWRITE_MODEL = process.env.REWRITE_MODEL ?? "claude-haiku-5-5";
+const REWRITE_ON = process.env.QUERY_REWRITE !== "off";
 
 const client = new Anthropic(); // lit ANTHROPIC_API_KEY dans l'environnement
 let index: IndexedChunk[] = [];
@@ -25,18 +29,42 @@ export async function loadIndex(): Promise<number> {
   return index.length;
 }
 
-/** Recherche hybride : vecteurs (le sens) + BM25 (les mots exacts), fusionnés par RRF. */
+/** Demande à Claude une requête de recherche en anglais (voir rewrite.ts). */
+async function rewrite(question: string): Promise<string | null> {
+  if (!REWRITE_ON) return null;
+  return rewriteQuery(question, async (q, signal) => {
+    const msg = await client.messages.create(
+      { model: REWRITE_MODEL, max_tokens: 60, system: REWRITE_SYSTEM, messages: [{ role: "user", content: q }] },
+      { signal },
+    );
+    return msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+  });
+}
+
+/**
+ * Recherche hybride : vecteurs (le sens) + BM25 (les mots exacts), fusionnés par RRF.
+ * La question d'origine et sa reformulation en anglais sont cherchées toutes les deux :
+ * l'une garde la nuance de la question, l'autre parle le vocabulaire de la doc.
+ */
 export async function retrieve(question: string, k = TOP_K): Promise<IndexedChunk[]> {
   if (!bm25) throw new Error("Index non chargé : appelle loadIndex() au démarrage");
 
-  const vectorIds = topK(await embedQuery(question), index, CANDIDATES).map((r) => r.item.id);
-  const keywordIds = bm25.search(question, CANDIDATES).map((r) => index[r.index].id);
+  // La reformulation (appel réseau) et le vecteur de la question (calcul local) en parallèle
+  const [rewritten, questionVector] = await Promise.all([rewrite(question), embedQuery(question)]);
+  const vectorIds = (v: number[]) => topK(v, index, CANDIDATES).map((r) => r.item.id);
+  const keywordIds = (q: string) => bm25!.search(q, CANDIDATES).map((r) => index[r.index].id);
+
+  const rankings = rewritten
+    ? [vectorIds(questionVector), vectorIds(await embedQuery(rewritten)), keywordIds(rewritten)]
+    : [vectorIds(questionVector), keywordIds(question)];
+  // Pas le texte de la question dans les logs : la page promet qu'elles ne sont pas enregistrées
+  console.log(`[search] reformulation=${rewritten ? "oui" : "non"}`);
 
   // On garde les meilleurs passages jusqu'à avoir k sections différentes :
   // deux morceaux d'une même section comptent pour une seule source.
   const picked: IndexedChunk[] = [];
   const sections = new Set<string>();
-  for (const id of reciprocalRankFusion([vectorIds, keywordIds])) {
+  for (const id of reciprocalRankFusion(rankings)) {
     const chunk = byId.get(id)!;
     sections.add(`${chunk.source}#${chunk.heading}`);
     picked.push(chunk);
@@ -114,7 +142,7 @@ export async function* askStream(question: string, signal?: AbortSignal): AsyncG
     console.error("[ask] message final indisponible", err);
   }
   const complete = stopReason === "end_turn" || stopReason === "stop_sequence";
-  if (!complete) console.warn(`[ask] réponse incomplète (stop=${stopReason ?? "inconnu"}) pour : ${question.slice(0, 80)}`);
+  if (!complete) console.warn(`[ask] réponse incomplète (stop=${stopReason ?? "inconnu"})`);
 
   yield {
     type: "done",

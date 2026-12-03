@@ -10,8 +10,9 @@ const journey = [
   "Tu envoies ta question. Elle part en HTTPS vers benethomas.fr, que le DNS d'OVH fait pointer vers mon VPS.",
   "Caddy, qui gère le certificat HTTPS, transmet la requête à l'application Node.js.",
   "L'application vérifie que tu n'as pas dépassé la limite, 10 questions par heure, et que la démo n'a pas atteint ses 200 questions du jour.",
-  "La question est transformée en vecteur sur place, par un petit modèle qui tourne sur le serveur. La recherche hybride compare ce vecteur et les mots exacts aux 891 passages de la doc, et garde les 6 meilleurs.",
-  "La question et ces 6 passages partent vers l'API Claude. C'est le seul appel vers un service extérieur.",
+  "La doc est en anglais : un appel très court à Claude reformule d'abord ta question en requête de recherche en anglais, avec le vocabulaire de Vue (props, emit, v-model…).",
+  "La question et sa reformulation sont transformées en vecteurs sur place, par un petit modèle qui tourne sur le serveur. La recherche hybride compare ces vecteurs et les mots exacts aux 1 011 passages de la doc, et garde les 6 meilleures sections.",
+  "La question et ces 6 sections partent vers l'API Claude, le seul service extérieur appelé.",
   "Claude rédige la réponse en citant les passages. Elle revient morceau par morceau jusqu'à ton navigateur, qui l'affiche au fil de l'eau avec les liens vers la doc.",
 ];
 
